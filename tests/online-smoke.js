@@ -2,7 +2,9 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { OnlineRoomClient, OnlineRoomHost } = require("../desktop/online");
 
-const enginePath = path.resolve(__dirname, "..", "build", "chess.exe");
+const root = path.resolve(__dirname, "..");
+const enginePath = path.join(root, "build", "chess.exe");
+const useTunnel = process.argv.includes("--tunnel");
 const engine = spawn(enginePath, ["--uci"], {
   cwd: path.dirname(enginePath),
   stdio: ["pipe", "pipe", "pipe"],
@@ -62,6 +64,13 @@ async function run() {
   const host = new OnlineRoomHost({
     getState,
     onEvent: (event) => hostEvents.push(event),
+    usePublicTunnel: useTunnel,
+    tunnelExecutable: path.join(
+      root,
+      "runtime",
+      "tunnel",
+      "cloudflared.exe",
+    ),
   });
   const guest = new OnlineRoomClient({
     onEvent: (event) => guestEvents.push(event),
@@ -69,7 +78,9 @@ async function run() {
 
   try {
     const room = await host.start();
-    const joined = await guest.join(room.localUrl);
+    const joined = await guest.join(
+      useTunnel ? room.publicUrl : room.localUrl,
+    );
     await waitFor(() =>
       guestEvents.find(
         (event) => event.type === "state" && event.moves.length === 0,
@@ -114,6 +125,7 @@ async function run() {
         gameOver.winner === "black" &&
         gameOver.loser === "white",
       roomUrl: room.roomUrl,
+      tunneled: useTunnel,
       moves: synchronized.moves,
       resignWinner: gameOver.winner,
     };

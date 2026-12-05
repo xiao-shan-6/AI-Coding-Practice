@@ -682,7 +682,7 @@ function showOnlineLobby() {
   onlineLobby.classList.remove("hidden");
   onlineRoomPanel.classList.add("hidden");
   onlineLobbyMessage.textContent =
-    "同一局域网可直接连接；跨网络使用时，房间地址必须能从对方电脑访问。";
+    "公网房间通过 Cloudflare 隧道连接，不需要路由器端口映射。";
 }
 
 function showRoomPanel({ title, copy, url, status }) {
@@ -728,7 +728,7 @@ async function enterOnlineLobby() {
 
 async function createRoom() {
   createRoomButton.disabled = true;
-  onlineLobbyMessage.textContent = "正在建立房间…";
+  onlineLobbyMessage.textContent = "正在建立房间并连接 Cloudflare…";
   try {
     const info = await window.chessAPI.createOnlineRoom();
     onlineRole = "host";
@@ -737,10 +737,10 @@ async function createRoom() {
     onlineRoomUrl = info.roomUrl;
     onlineStateReceived = false;
     showRoomPanel({
-      title: "等待对手加入",
-      copy: "房间已经建立。你是主机并执白棋。",
+      title: "等待异地玩家加入",
+      copy: "公网房间已建立。你是主机并执白棋。",
       url: info.roomUrl,
-      status: "正在等待对手连接…",
+      status: "Cloudflare 公网隧道已连接，正在等待对手…",
     });
   } catch (error) {
     onlineLobbyMessage.textContent = error.message || "创建房间失败。";

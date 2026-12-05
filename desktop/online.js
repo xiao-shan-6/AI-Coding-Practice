@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const http = require("node:http");
 const os = require("node:os");
 const { WebSocket, WebSocketServer } = require("ws");
+const { PublicTunnel } = require("./public-tunnel");
 
 function lanAddress() {
   for (const addresses of Object.values(os.networkInterfaces())) {
@@ -21,9 +22,17 @@ function sendJson(socket, payload) {
 }
 
 class OnlineRoomHost {
-  constructor({ getState, onEvent }) {
+  constructor({
+    getState,
+    onEvent,
+    usePublicTunnel = false,
+    tunnelExecutable = "",
+  }) {
     this.getState = getState;
     this.onEvent = onEvent;
+    this.usePublicTunnel = usePublicTunnel;
+    this.tunnelExecutable = tunnelExecutable;
+    this.tunnel = null;
     this.httpServer = null;
     this.webSocketServer = null;
     this.guest = null;
@@ -129,17 +138,33 @@ class OnlineRoomHost {
 
     await new Promise((resolve, reject) => {
       this.httpServer.once("error", reject);
-      this.httpServer.listen(0, "0.0.0.0", resolve);
+      this.httpServer.listen(
+        0,
+        this.usePublicTunnel ? "127.0.0.1" : "0.0.0.0",
+        resolve,
+      );
     });
     const port = this.httpServer.address().port;
-    const host = lanAddress();
-    this.roomUrl = `http://${host}:${port}/room/${this.token}`;
+    const localOrigin = `http://127.0.0.1:${port}`;
+    this.localUrl = `${localOrigin}/room/${this.token}`;
+    if (this.usePublicTunnel) {
+      this.tunnel = new PublicTunnel({
+        executable: this.tunnelExecutable,
+        localOrigin,
+      });
+      const tunnel = await this.tunnel.start();
+      this.roomUrl = `${tunnel.origin}/room/${this.token}`;
+    } else {
+      const host = lanAddress();
+      this.roomUrl = `http://${host}:${port}/room/${this.token}`;
+    }
     return {
       role: "host",
       token: this.token,
       port,
       roomUrl: this.roomUrl,
-      localUrl: `http://127.0.0.1:${port}/room/${this.token}`,
+      localUrl: this.localUrl,
+      publicUrl: this.usePublicTunnel ? this.roomUrl : "",
       hostColor: this.hostColor,
     };
   }
@@ -273,6 +298,10 @@ class OnlineRoomHost {
       this.guest.close(1001, "主机已关闭房间。");
       this.guest = null;
     }
+    if (this.tunnel) {
+      await this.tunnel.close().catch(() => {});
+      this.tunnel = null;
+    }
     await new Promise((resolve) => {
       if (!this.webSocketServer) {
         resolve();
@@ -327,8 +356,27 @@ class OnlineRoomClient {
 
   async join(input) {
     const target = this.normalizeRoomUrl(input);
+    this.closedByUser = false;
+    let lastError = null;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      try {
+        return await this.joinAttempt(target);
+      } catch (error) {
+        lastError = error;
+        if (!/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|请求超时|连接房间超时/i.test(
+          error.message,
+        )) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
+    throw lastError || new Error("无法连接房间。");
+  }
+
+  async joinAttempt(target) {
     const socket = new WebSocket(target.webSocketUrl, {
-      handshakeTimeout: 10000,
+      handshakeTimeout: 8000,
       maxPayload: 16 * 1024,
     });
     this.socket = socket;
@@ -372,8 +420,9 @@ class OnlineRoomClient {
         }
       });
       socket.on("close", () => {
+        const wasConnected = this.connected;
         this.connected = false;
-        if (!this.closedByUser) {
+        if (!this.closedByUser && wasConnected) {
           this.onEvent({
             type: "peerLeft",
             role: "host",

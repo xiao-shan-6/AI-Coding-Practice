@@ -87,7 +87,7 @@
         <div class="online-hero">
           <p class="eyebrow">PLAY TOGETHER</p>
           <h1>隔屏对弈</h1>
-          <p>主机创建房间并分享网址，另一方粘贴网址加入。</p>
+          <p>主机创建公网房间并分享网址，异地玩家粘贴网址加入。</p>
         </div>
 
         <div class="online-actions-grid">
@@ -97,7 +97,7 @@
             <h3>创建房间</h3>
             <p>本机成为主机并执白棋，等待对手加入。</p>
             <button id="create-room-button" class="primary-button" type="button">
-              创建并分享房间
+              创建公网房间
             </button>
           </article>
 
@@ -112,7 +112,7 @@
               class="join-url-input"
               type="url"
               spellcheck="false"
-              placeholder="http://192.168.1.10:12345/room/..."
+              placeholder="https://example.trycloudflare.com/room/..."
             />
             <button id="join-room-button" class="primary-button" type="button">
               连接房间
@@ -121,14 +121,14 @@
         </div>
 
         <p id="online-lobby-message" class="online-lobby-message">
-          同一局域网可直接连接；跨网络使用时，房间地址必须能从对方电脑访问。
+          公网房间通过 Cloudflare 隧道连接，不需要路由器端口映射。
         </p>
       </section>
 
       <section id="online-room-panel" class="online-room-panel hidden">
         <div class="room-mark">⌁</div>
         <p class="eyebrow">ROOM CREATED</p>
-        <h1 id="online-room-title">等待对手加入</h1>
+        <h1 id="online-room-title">等待异地玩家加入</h1>
         <p id="room-role-copy">房间已经建立，你将成为白方主机。</p>
         <div class="room-url-row">
           <input id="room-url-input" type="text" readonly />

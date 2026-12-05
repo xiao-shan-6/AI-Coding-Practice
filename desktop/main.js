@@ -49,6 +49,18 @@ function enginePath() {
   return path.join(app.getAppPath(), "build", engineName);
 }
 
+function tunnelExecutablePath() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, "cloudflared.exe");
+  }
+  return path.join(
+    app.getAppPath(),
+    "runtime",
+    "tunnel",
+    "cloudflared.exe",
+  );
+}
+
 function rejectPendingState(error) {
   if (pendingState) {
     clearTimeout(pendingState.timer);
@@ -169,6 +181,8 @@ ipcMain.handle("online:create", async () => {
   const host = new OnlineRoomHost({
     getState: requestState,
     onEvent: sendOnlineEvent,
+    usePublicTunnel: !uiTestMode,
+    tunnelExecutable: tunnelExecutablePath(),
   });
   onlineHost = host;
   try {
