@@ -300,7 +300,7 @@ function renderBoard() {
 
   for (let displayRank = 0; displayRank < 8; displayRank += 1) {
     for (let displayFile = 0; displayFile < 8; displayFile += 1) {
-      const rankIndex = flipped ? displayRank : 7 - displayRank;
+      const rankIndex = flipped ? 7 - displayRank : displayRank;
       const fileIndex = flipped ? 7 - displayFile : displayFile;
       const square =
         FILE_NAMES[fileIndex] + String(8 - rankIndex);

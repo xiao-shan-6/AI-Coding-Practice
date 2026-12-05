@@ -277,6 +277,11 @@ async function createWindow() {
             pass: text("#turn-title") === "白方落子",
           });
           checks.push({
+            name: "白方棋子显示在棋盘下方",
+            pass: document.querySelector("#squares").children[56]?.dataset.square === "a1" &&
+              document.querySelector('[data-square="a1"] .piece')?.src.includes("w_rook_256.png"),
+          });
+          checks.push({
             name: "开局音效已触发",
             pass: window.__chessSoundEvents.includes("game_start"),
           });
@@ -478,6 +483,9 @@ async function createWindow() {
           const blackTurn = await waitUntil(
             () => text("#turn-title").includes("黑方"),
           );
+          const ownSideAtBottom =
+            document.querySelector("#squares").children[56]?.dataset.square === "h8" &&
+            document.querySelector('[data-square="h8"] .piece')?.src.includes("b_rook_256.png");
           if (blackTurn) {
             click('[data-square="e7"]');
             await wait(100);
@@ -487,10 +495,11 @@ async function createWindow() {
           return {
             enteredGame,
             blackTurn,
+            ownSideAtBottom,
             onlineTitle: text("#game-mode-title"),
             moveCount: text("#move-count"),
             turn: text("#turn-title"),
-            passed: enteredGame && blackTurn &&
+            passed: enteredGame && blackTurn && ownSideAtBottom &&
               text("#game-mode-title") === "联网对战" &&
               text("#move-count") === "2 步",
           };
@@ -580,10 +589,8 @@ async function createWindow() {
       if (!screenshotHome && !screenshotOnline) {
         await new Promise((resolve) => setTimeout(resolve, 600));
       }
-      if (screenshotCheck || screenshotSettings || screenshotOnline) {
-        mainWindow.showInactive();
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      }
+      mainWindow.showInactive();
+      await new Promise((resolve) => setTimeout(resolve, 300));
       const image = await mainWindow.webContents.capturePage();
       const absolutePath = path.resolve(screenshotPath);
       await fs.mkdir(path.dirname(absolutePath), { recursive: true });
