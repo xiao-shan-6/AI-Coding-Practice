@@ -43,6 +43,8 @@ const turnCard = document.querySelector("#turn-card");
 const turnPiece = document.querySelector("#turn-piece");
 const turnTitle = document.querySelector("#turn-title");
 const turnSubtitle = document.querySelector("#turn-subtitle");
+const checkAlert = document.querySelector("#check-alert");
+const checkMessage = document.querySelector("#check-message");
 const statusCard = document.querySelector("#status-card");
 const statusText = document.querySelector("#status-text");
 const moveList = document.querySelector("#move-list");
@@ -106,6 +108,20 @@ function pieceAt(cells, square) {
   return cells[8 - rank]?.[file] || "";
 }
 
+function checkedKingSquare(cells) {
+  if (!state) {
+    return "";
+  }
+  const king = state.turn === "white" ? "K" : "k";
+  for (let row = 0; row < 8; row += 1) {
+    const file = cells[row].indexOf(king);
+    if (file >= 0) {
+      return `${FILE_NAMES[file]}${8 - row}`;
+    }
+  }
+  return "";
+}
+
 function humanMove(uci) {
   const base = uci.slice(0, 4);
   const promotion = uci.slice(4).toUpperCase();
@@ -143,6 +159,7 @@ function renderBoard() {
   }
   applyTheme();
   const cells = boardArray(state.fen);
+  const checkedKing = state.check ? checkedKingSquare(cells) : "";
   const legalFromSelected = selectedSquare
     ? state.legal.filter((move) => move.startsWith(selectedSquare))
     : [];
@@ -185,6 +202,9 @@ function renderBoard() {
             squareButton.classList.add("capture");
           }
         }
+      }
+      if (square === checkedKing && !gameFinished) {
+        squareButton.classList.add("in-check");
       }
       if (
         piece &&
@@ -229,6 +249,13 @@ function renderTurn() {
   }_king_256.png`;
   turnCard.dataset.side = side;
 
+  const liveCheck =
+    state.check && !gameFinished && ["ongoing", "check"].includes(state.status);
+  checkAlert.hidden = !liveCheck;
+  if (liveCheck) {
+    checkMessage.textContent = `${player}王正在被将军，请立即应将。`;
+  }
+  turnCard.classList.toggle("in-check", liveCheck);
   statusCard.classList.toggle("check", state.check);
   statusCard.classList.toggle("finished", gameFinished);
   statusText.textContent = finalMessage || STATUS_TEXT[state.status] || "对局进行中";

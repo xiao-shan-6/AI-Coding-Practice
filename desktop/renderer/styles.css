@@ -440,6 +440,16 @@ button {
   inset: 7%;
   border: 5px solid rgba(155, 60, 50, 0.58);
   border-radius: 50%;
+  background: transparent;
+}
+
+.square.in-check::after {
+  z-index: 2;
+  inset: -1%;
+  border: 0;
+  background: url("../../assets/alerts/frame_check_256.png") center / contain
+    no-repeat;
+  animation: check-frame-pulse 900ms ease-in-out infinite;
 }
 
 .square:hover::before {
@@ -524,6 +534,70 @@ button {
   font-family: Georgia, serif;
   font-size: 11px;
   letter-spacing: 0.08em;
+}
+
+.check-alert {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 12px;
+  align-items: center;
+  min-height: 78px;
+  padding: 10px 15px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 94, 67, 0.52);
+  border-radius: 15px;
+  background:
+    linear-gradient(110deg, rgba(113, 38, 30, 0.96), rgba(53, 24, 20, 0.96)),
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0,
+      transparent 12px,
+      rgba(255, 255, 255, 0.035) 12px,
+      rgba(255, 255, 255, 0.035) 24px
+    );
+  box-shadow:
+    0 14px 32px rgba(100, 24, 16, 0.26),
+    inset 0 0 0 1px rgba(255, 228, 214, 0.05);
+  animation: check-alert-in 260ms ease both;
+}
+
+.check-alert[hidden] {
+  display: none;
+}
+
+.check-alert-icon {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.25));
+  animation: check-icon-pulse 1200ms ease-in-out infinite;
+}
+
+.check-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.check-alert-title img {
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+}
+
+.check-alert-title strong {
+  color: #ffe9df;
+  font-family: "STSong", "SimSun", serif;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.check-alert-copy p {
+  margin: 3px 0 0;
+  color: #efb8a9;
+  font-size: 12px;
+  letter-spacing: 0.03em;
 }
 
 .status-card {
@@ -777,6 +851,39 @@ button {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes check-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes check-icon-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes check-frame-pulse {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 

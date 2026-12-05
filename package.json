@@ -8,9 +8,10 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . YiJing-Chess --platform=win32 --arch=x64 --out=dist --overwrite --asar --icon=assets/app-icon.ico --extra-resource=build/chess.exe",
+    "package:win": "electron-packager . YiJing-Chess --platform=win32 --arch=x64 --out=dist --overwrite --asar --icon=assets/app-icon.ico --extra-resource=build/chess.exe --ignore=\"^/(artifacts|build-cmake|build|docs|include|src|tests|node_modules|dist|\\.git)(/|$)\"",
     "screenshot": "electron . --screenshot=artifacts/app-preview.png",
     "screenshot:home": "electron . --screenshot=artifacts/home-preview.png --screenshot-home",
+    "screenshot:check": "electron . --screenshot=artifacts/check-preview.png --screenshot-check",
     "test:ui": "electron . --ui-test"
   },
   "devDependencies": {

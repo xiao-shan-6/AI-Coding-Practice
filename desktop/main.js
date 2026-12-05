@@ -12,6 +12,7 @@ const screenshotPath = screenshotArgument
   ? screenshotArgument.slice("--screenshot=".length)
   : null;
 const screenshotHome = process.argv.includes("--screenshot-home");
+const screenshotCheck = process.argv.includes("--screenshot-check");
 const uiTestMode = process.argv.includes("--ui-test");
 
 let mainWindow = null;
@@ -205,7 +206,30 @@ async function createWindow() {
             name: "重新开始清空棋局",
             pass: text("#move-count") === "0 步" && text("#turn-title") === "白方落子",
           });
+          const playMove = async (from, to) => {
+            click('[data-square="' + from + '"]');
+            await wait(80);
+            click('[data-square="' + to + '"]');
+            await wait(600);
+          };
+          await playMove("e2", "e4");
+          await playMove("f7", "f6");
+          await playMove("d1", "h5");
+          checks.push({
+            name: "将军时显示提示素材",
+            pass: !document.querySelector("#check-alert").hidden &&
+              text("#check-message").includes("黑方王正在被将军") &&
+              document.querySelectorAll(".square.in-check").length === 1,
+          });
+          await playMove("g7", "g6");
+          checks.push({
+            name: "解除将军后隐藏提示",
+            pass: document.querySelector("#check-alert").hidden &&
+              document.querySelectorAll(".square.in-check").length === 0,
+          });
           click("#home-button");
+          await wait(200);
+          click("#confirm-ok");
           await wait(200);
           click("#online-card");
           await wait(100);
@@ -238,7 +262,15 @@ async function createWindow() {
   } else if (screenshotPath) {
     try {
       await mainWindow.webContents.executeJavaScript(
-        "document.querySelectorAll('.view').forEach((view) => { view.style.animation = 'none'; view.style.opacity = '1'; view.style.transform = 'none'; });",
+        `(() => {
+          const freeze = document.createElement('style');
+          freeze.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }';
+          document.head.append(freeze);
+          document.querySelectorAll('.view').forEach((view) => {
+            view.style.opacity = '1';
+            view.style.transform = 'none';
+          });
+        })()`,
         true,
       );
       if (!screenshotHome) {
@@ -260,10 +292,35 @@ async function createWindow() {
           })`,
           true,
         );
+        if (screenshotCheck) {
+          await mainWindow.webContents.executeJavaScript(
+            `(async () => {
+              const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+              const play = async (from, to) => {
+                document.querySelector('[data-square="' + from + '"]').click();
+                await wait(100);
+                document.querySelector('[data-square="' + to + '"]').click();
+                await wait(550);
+              };
+              await play("e2", "e4");
+              await play("f7", "f6");
+              await play("d1", "h5");
+              const alert = document.querySelector("#check-alert");
+              alert.style.animation = "none";
+              alert.style.opacity = "1";
+              alert.style.transform = "none";
+            })()`,
+            true,
+          );
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, 900));
       if (!screenshotHome) {
         await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+      if (screenshotCheck) {
+        mainWindow.showInactive();
+        await new Promise((resolve) => setTimeout(resolve, 300));
       }
       const image = await mainWindow.webContents.capturePage();
       const absolutePath = path.resolve(screenshotPath);
