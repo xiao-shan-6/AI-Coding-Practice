@@ -1,0 +1,9 @@
+/build/
+/build-*/
+/out/
+game.txt
+*.obj
+*.pdb
+*.ilk
+*.exe
+.vs/

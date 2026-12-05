@@ -1,0 +1,4 @@
+draw
+y
+fen
+quit
