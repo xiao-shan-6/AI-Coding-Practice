@@ -31,14 +31,15 @@ dist/YiJing-Chess-win32-x64/YiJing-Chess.exe
 
 ### 打开游戏
 
-最直接的方式是双击项目根目录中的：
+最直接的方式是双击项目根目录中的快捷方式：
 
 ```text
-启动游戏.cmd
+弈境国际象棋.lnk
 ```
 
-也可以进入 `dist/YiJing-Chess-win32-x64`，双击
-`YiJing-Chess.exe`。
+快捷方式是 Windows 原生 Unicode 文件，不经过命令提示符，因此不会
+再出现批处理文件因系统代码页不同而产生的乱码。还可以进入
+`dist/YiJing-Chess-win32-x64` 直接双击 `YiJing-Chess.exe`。
 
 如果要把游戏发给其他电脑，请发送并解压
 `artifacts/YiJing-Chess-win32-x64.zip`，然后双击解压目录中的

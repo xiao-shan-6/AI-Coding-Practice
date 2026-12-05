@@ -9,4 +9,5 @@ game.txt
 *.pdb
 *.ilk
 *.exe
+*.lnk
 .vs/
