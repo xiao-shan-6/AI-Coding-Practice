@@ -12,6 +12,7 @@
     "screenshot": "electron . --screenshot=artifacts/app-preview.png",
     "screenshot:home": "electron . --screenshot=artifacts/home-preview.png --screenshot-home",
     "screenshot:check": "electron . --screenshot=artifacts/check-preview.png --screenshot-check",
+    "screenshot:settings": "electron . --screenshot=artifacts/settings-preview.png --screenshot-settings",
     "test:ui": "electron . --ui-test"
   },
   "devDependencies": {

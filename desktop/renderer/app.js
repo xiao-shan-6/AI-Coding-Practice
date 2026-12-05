@@ -32,6 +32,24 @@ const STATUS_TEXT = {
   draw_repetition: "和棋 · 三次重复局面",
   draw_material: "和棋 · 子力不足",
 };
+const SOUND_NAMES = [
+  "ui_hover",
+  "ui_select",
+  "ui_deselect",
+  "ui_illegal",
+  "move_self",
+  "move_opponent",
+  "capture",
+  "castle",
+  "check",
+  "checkmate",
+  "promote",
+  "game_start",
+  "game_win",
+  "game_lose",
+  "game_draw",
+  "tick",
+];
 
 const homeView = document.querySelector("#home-view");
 const gameView = document.querySelector("#game-view");
@@ -62,6 +80,18 @@ const confirmMessage = document.querySelector("#confirm-message");
 const confirmOk = document.querySelector("#confirm-ok");
 const confirmCancel = document.querySelector("#confirm-cancel");
 const infoDialog = document.querySelector("#info-dialog");
+const soundButton = document.querySelector("#sound-button");
+const soundIcon = document.querySelector("#sound-icon");
+const settingsHomeButton = document.querySelector("#settings-home-button");
+const settingsGameButton = document.querySelector("#settings-game-button");
+const settingsDialog = document.querySelector("#settings-dialog");
+const settingsClose = document.querySelector("#settings-close");
+const settingsDone = document.querySelector("#settings-done");
+const settingsSoundToggle = document.querySelector("#settings-sound-toggle");
+const soundSettingStatus = document.querySelector("#sound-setting-status");
+const volumeSlider = document.querySelector("#volume-slider");
+const volumeValue = document.querySelector("#volume-value");
+const soundPreview = document.querySelector("#sound-preview");
 
 let theme = localStorage.getItem("chess-theme") || "walnut";
 let flipped = false;
@@ -73,10 +103,92 @@ let gameFinished = false;
 let finalMessage = "";
 let confirmAction = null;
 let toastTimer = null;
+let volumePreviewTimer = null;
 let requesting = false;
+let soundMuted = localStorage.getItem("chess-sound-muted") === "true";
+const storedSoundVolume = localStorage.getItem("chess-sound-volume");
+let soundVolume = storedSoundVolume === null ? 0.7 : Number(storedSoundVolume);
+let lastHoverSound = 0;
+const soundPools = new Map();
+const soundIndices = new Map();
+window.__chessSoundEvents = [];
+
+if (!Number.isFinite(soundVolume)) {
+  soundVolume = 0.7;
+}
+soundVolume = Math.max(0, Math.min(soundVolume, 1));
 
 if (!THEMES.includes(theme)) {
   theme = "walnut";
+}
+
+function initializeSounds() {
+  for (const name of SOUND_NAMES) {
+    const voices = Array.from({ length: 3 }, () => {
+      const audio = new Audio(`../../assets/sounds/${name}.wav`);
+      audio.preload = "auto";
+      audio.volume = 0;
+      return audio;
+    });
+    soundPools.set(name, voices);
+    soundIndices.set(name, 0);
+  }
+}
+
+function playSound(name, volume = 0.6, delay = 0) {
+  if (soundMuted || !soundPools.has(name)) {
+    return;
+  }
+  window.setTimeout(() => {
+    const voices = soundPools.get(name);
+    const index = soundIndices.get(name) || 0;
+    const audio = voices[index % voices.length];
+    soundIndices.set(name, index + 1);
+    audio.pause();
+    audio.currentTime = 0;
+    audio.volume =
+      Math.max(0, Math.min(volume, 1)) * soundVolume;
+    const playback = audio.play();
+    if (playback && typeof playback.catch === "function") {
+      playback.catch(() => {});
+    }
+    window.__chessSoundEvents.push(name);
+    if (window.__chessSoundEvents.length > 200) {
+      window.__chessSoundEvents.shift();
+    }
+  }, delay);
+}
+
+function updateSoundControl() {
+  soundButton.classList.toggle("muted", soundMuted);
+  soundIcon.textContent = soundMuted ? "♪" : "♪";
+  soundButton.title = soundMuted ? "开启音效" : "关闭音效";
+  soundButton.setAttribute(
+    "aria-label",
+    soundMuted ? "开启音效" : "关闭音效",
+  );
+  settingsSoundToggle.setAttribute("aria-checked", String(!soundMuted));
+  soundSettingStatus.textContent = soundMuted
+    ? "游戏与界面提示音已关闭"
+    : "游戏与界面提示音已开启";
+  const percent = Math.round(soundVolume * 100);
+  volumeSlider.value = String(percent);
+  volumeSlider.style.setProperty("--volume-progress", `${percent}%`);
+  volumeValue.textContent = `${percent}%`;
+}
+
+function setSoundMuted(muted, announce = false) {
+  soundMuted = muted;
+  localStorage.setItem("chess-sound-muted", String(muted));
+  updateSoundControl();
+  if (announce) {
+    showToast(muted ? "音效已关闭" : "音效已开启");
+  }
+}
+
+function openSettings() {
+  updateSoundControl();
+  settingsDialog.showModal();
 }
 
 function showToast(message) {
@@ -206,12 +318,12 @@ function renderBoard() {
       if (square === checkedKing && !gameFinished) {
         squareButton.classList.add("in-check");
       }
-      if (
+      const ownPiece =
         piece &&
         !gameFinished &&
         ((state.turn === "white" && piece === piece.toUpperCase()) ||
-          (state.turn === "black" && piece === piece.toLowerCase()))
-      ) {
+          (state.turn === "black" && piece === piece.toLowerCase()));
+      if (ownPiece) {
         squareButton.classList.add("own-piece");
       }
 
@@ -227,6 +339,15 @@ function renderBoard() {
       }
 
       squareButton.addEventListener("click", () => onSquareClick(square));
+      if (ownPiece) {
+        squareButton.addEventListener("mouseenter", () => {
+          const now = performance.now();
+          if (now - lastHoverSound > 130) {
+            lastHoverSound = now;
+            playSound("ui_hover", 0.16);
+          }
+        });
+      }
       squaresLayer.append(squareButton);
     }
   }
@@ -304,6 +425,13 @@ function finishGame(status) {
   } else {
     finalMessage = STATUS_TEXT[status] || "对局结束";
   }
+  if (status === "resign") {
+    playSound("game_lose", 0.9, 120);
+  } else if (status === "checkmate") {
+    playSound("checkmate", 1, 120);
+  } else {
+    playSound("game_draw", 0.9, 120);
+  }
   renderTurn();
   renderMoves();
   renderBoard();
@@ -330,8 +458,11 @@ async function loadState(nextMoves, options = {}) {
     if (["checkmate", "stalemate"].includes(state.status) ||
         state.status.startsWith("draw_")) {
       finishGame(state.status);
-    } else if (options.announceCheck && state.status === "check") {
-      showToast("将军！");
+    } else if (state.status === "check") {
+      playSound("check", 0.92, 130);
+      if (options.announceCheck) {
+        showToast("将军！");
+      }
     }
   } catch (error) {
     engineState.textContent = "引擎连接失败";
@@ -347,9 +478,32 @@ async function playMove(move) {
     return;
   }
   if (!state.legal.includes(move)) {
+    playSound("ui_illegal", 0.45);
     showToast("这个落点不合规则");
     return;
   }
+  const cells = boardArray(state.fen);
+  const movingPiece = pieceAt(cells, move.slice(0, 2)).toLowerCase();
+  const targetPiece = pieceAt(cells, move.slice(2, 4));
+  const from = move.slice(0, 2);
+  const to = move.slice(2, 4);
+  const isCastle =
+    (from === "e1" && ["g1", "c1"].includes(to)) ||
+    (from === "e8" && ["g8", "c8"].includes(to));
+  const isEnPassant =
+    movingPiece === "p" && !targetPiece && from[0] !== to[0];
+  let soundName =
+    state.turn === "white" ? "move_self" : "move_opponent";
+  if (targetPiece || isEnPassant) {
+    soundName = "capture";
+  }
+  if (isCastle) {
+    soundName = "castle";
+  }
+  if (move.length === 5) {
+    soundName = "promote";
+  }
+  playSound(soundName, soundName === "capture" ? 0.58 : 0.54);
   const nextMoves = [...moves, move];
   selectedSquare = null;
   await loadState(nextMoves, { announceCheck: true });
@@ -385,6 +539,12 @@ async function onSquareClick(square) {
   if (!state || gameFinished || requesting) {
     return;
   }
+  const cells = boardArray(state.fen);
+  const piece = pieceAt(cells, square);
+  const ownPiece =
+    piece &&
+    ((state.turn === "white" && piece === piece.toUpperCase()) ||
+      (state.turn === "black" && piece === piece.toLowerCase()));
   if (selectedSquare) {
     const candidates = state.legal.filter(
       (move) =>
@@ -398,16 +558,29 @@ async function onSquareClick(square) {
       openPromotion(candidates, square);
       return;
     }
+    if (square === selectedSquare) {
+      selectedSquare = null;
+      playSound("ui_deselect", 0.32);
+      renderBoard();
+      return;
+    }
+    if (ownPiece) {
+      selectedSquare = square;
+      playSound("ui_select", 0.34);
+      renderBoard();
+      return;
+    }
+    selectedSquare = null;
+    playSound("ui_illegal", 0.42);
+    renderBoard();
+    return;
   }
 
-  const cells = boardArray(state.fen);
-  const piece = pieceAt(cells, square);
-  const ownPiece =
-    piece &&
-    ((state.turn === "white" && piece === piece.toUpperCase()) ||
-      (state.turn === "black" && piece === piece.toLowerCase()));
   const hasMove = state.legal.some((move) => move.startsWith(square));
   selectedSquare = ownPiece && hasMove ? square : null;
+  if (selectedSquare) {
+    playSound("ui_select", 0.34);
+  }
   renderBoard();
 }
 
@@ -445,6 +618,7 @@ async function enterLocalGame() {
   gameFinished = false;
   finalMessage = "";
   applyTheme();
+  playSound("game_start", 0.58);
   await loadState([]);
 }
 
@@ -483,12 +657,55 @@ document.querySelector("#flip-button").addEventListener("click", () => {
   showToast(flipped ? "已切换为黑方视角" : "已切换为白方视角");
 });
 
+soundButton.addEventListener("click", () => {
+  if (soundMuted) {
+    setSoundMuted(false, true);
+    playSound("ui_select", 0.34);
+  } else {
+    playSound("ui_deselect", 0.3);
+    setSoundMuted(true, true);
+  }
+});
+
+settingsHomeButton.addEventListener("click", openSettings);
+settingsGameButton.addEventListener("click", openSettings);
+settingsClose.addEventListener("click", () => settingsDialog.close());
+settingsDone.addEventListener("click", () => settingsDialog.close());
+
+settingsSoundToggle.addEventListener("click", () => {
+  const enableSound = soundMuted;
+  setSoundMuted(!enableSound);
+  if (enableSound) {
+    playSound("ui_select", 0.34);
+  }
+});
+
+volumeSlider.addEventListener("input", () => {
+  soundVolume = Math.max(0, Math.min(Number(volumeSlider.value) / 100, 1));
+  localStorage.setItem("chess-sound-volume", String(soundVolume));
+  updateSoundControl();
+  clearTimeout(volumePreviewTimer);
+  volumePreviewTimer = setTimeout(() => {
+    playSound("tick", 0.22);
+  }, 110);
+});
+
+soundPreview.addEventListener("click", () => {
+  if (!soundMuted) {
+    playSound("ui_select", 0.5);
+    setTimeout(() => playSound("move_self", 0.34), 120);
+  } else {
+    showToast("请先开启音效");
+  }
+});
+
 restartButton.addEventListener("click", () => {
   const restart = async () => {
     gameFinished = false;
     finalMessage = "";
     selectedSquare = null;
     lastMove = null;
+    playSound("game_start", 0.5);
     await loadState([]);
     showToast("已重新开始");
   };
@@ -534,6 +751,8 @@ undoButton.addEventListener("click", async () => {
 
 buildThemePicker();
 applyTheme();
+initializeSounds();
+updateSoundControl();
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && ![...document.querySelectorAll("dialog")].some(
     (dialog) => dialog.open,

@@ -1,0 +1,87 @@
+{
+  "sample_rate": 44100,
+  "channels": 1,
+  "bit_depth": 16,
+  "tracks": [
+    {
+      "file": "ui_hover.wav",
+      "seconds": 0.055,
+      "desc": "鼠标悬停在棋子上"
+    },
+    {
+      "file": "ui_select.wav",
+      "seconds": 0.09,
+      "desc": "选中棋子"
+    },
+    {
+      "file": "ui_deselect.wav",
+      "seconds": 0.08,
+      "desc": "取消选中"
+    },
+    {
+      "file": "ui_illegal.wav",
+      "seconds": 0.22,
+      "desc": "非法走法 / 不能落子"
+    },
+    {
+      "file": "move_self.wav",
+      "seconds": 0.32,
+      "desc": "自己落子"
+    },
+    {
+      "file": "move_opponent.wav",
+      "seconds": 0.32,
+      "desc": "对手落子（音高略低）"
+    },
+    {
+      "file": "capture.wav",
+      "seconds": 0.44,
+      "desc": "吃子"
+    },
+    {
+      "file": "castle.wav",
+      "seconds": 0.8,
+      "desc": "王车易位"
+    },
+    {
+      "file": "check.wav",
+      "seconds": 0.9,
+      "desc": "将军警告"
+    },
+    {
+      "file": "checkmate.wav",
+      "seconds": 1.6,
+      "desc": "将杀 / 对局结束"
+    },
+    {
+      "file": "promote.wav",
+      "seconds": 1.0,
+      "desc": "兵升变"
+    },
+    {
+      "file": "game_start.wav",
+      "seconds": 1.4,
+      "desc": "开局 / 新对局"
+    },
+    {
+      "file": "game_win.wav",
+      "seconds": 1.6,
+      "desc": "获胜"
+    },
+    {
+      "file": "game_lose.wav",
+      "seconds": 1.6,
+      "desc": "落败"
+    },
+    {
+      "file": "game_draw.wav",
+      "seconds": 1.3,
+      "desc": "和棋"
+    },
+    {
+      "file": "tick.wav",
+      "seconds": 0.06,
+      "desc": "时钟滴答 / 读秒"
+    }
+  ]
+}

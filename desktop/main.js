@@ -13,7 +13,13 @@ const screenshotPath = screenshotArgument
   : null;
 const screenshotHome = process.argv.includes("--screenshot-home");
 const screenshotCheck = process.argv.includes("--screenshot-check");
+const screenshotSettings = process.argv.includes("--screenshot-settings");
 const uiTestMode = process.argv.includes("--ui-test");
+
+app.commandLine.appendSwitch(
+  "autoplay-policy",
+  "no-user-gesture-required",
+);
 
 let mainWindow = null;
 let engine = null;
@@ -148,6 +154,8 @@ async function createWindow() {
           const click = (selector) => document.querySelector(selector)?.click();
           const text = (selector) => document.querySelector(selector)?.textContent?.trim() || "";
           const checks = [];
+          const originalVolume = localStorage.getItem("chess-sound-volume");
+          const originalMuted = localStorage.getItem("chess-sound-muted");
           let runtimeError = "";
           window.addEventListener("error", (event) => {
             runtimeError = event.message;
@@ -165,11 +173,57 @@ async function createWindow() {
             name: "初始白方回合",
             pass: text("#turn-title") === "白方落子",
           });
+          checks.push({
+            name: "开局音效已触发",
+            pass: window.__chessSoundEvents.includes("game_start"),
+          });
+          click("#sound-button");
+          await wait(80);
+          const mutedByButton =
+            document.querySelector("#sound-button").classList.contains("muted") &&
+            localStorage.getItem("chess-sound-muted") === "true";
+          click("#sound-button");
+          await wait(80);
+          checks.push({
+            name: "音效开关可关闭并重新开启",
+            pass: mutedByButton &&
+              !document.querySelector("#sound-button").classList.contains("muted"),
+          });
+          click("#settings-game-button");
+          await wait(100);
+          const settingsOpened = document.querySelector("#settings-dialog").open;
+          const slider = document.querySelector("#volume-slider");
+          slider.value = "37";
+          slider.dispatchEvent(new Event("input", { bubbles: true }));
+          await wait(160);
+          const storedVolume = localStorage.getItem("chess-sound-volume");
+          click("#settings-sound-toggle");
+          await wait(60);
+          const settingsMuted =
+            localStorage.getItem("chess-sound-muted") === "true";
+          click("#settings-sound-toggle");
+          await wait(60);
+          const settingsUnmuted =
+            localStorage.getItem("chess-sound-muted") === "false";
+          click("#settings-done");
+          await wait(80);
+          checks.push({
+            name: "设置面板可调整音量和音效",
+            pass: settingsOpened &&
+              storedVolume === "0.37" &&
+              settingsMuted &&
+              settingsUnmuted &&
+              !document.querySelector("#settings-dialog").open,
+          });
           click('[data-square="e2"]');
           await wait(100);
           checks.push({
             name: "选子后显示合法落点",
             pass: document.querySelectorAll(".square.target").length >= 2,
+          });
+          checks.push({
+            name: "选子音效已触发",
+            pass: window.__chessSoundEvents.includes("ui_select"),
           });
           click('[data-square="e4"]');
           await wait(700);
@@ -185,6 +239,10 @@ async function createWindow() {
             name: "上一步高亮",
             pass: document.querySelectorAll(".square.last").length === 2,
           });
+          checks.push({
+            name: "落子音效已触发",
+            pass: window.__chessSoundEvents.includes("move_self"),
+          });
           click("#resign-button");
           await wait(100);
           const resignDialogOpen = document.querySelector("#confirm-dialog").open;
@@ -197,6 +255,10 @@ async function createWindow() {
             resignDialogOpen,
             confirmDialogOpenAfterClick: document.querySelector("#confirm-dialog").open,
             confirmReturnValue: document.querySelector("#confirm-dialog").returnValue,
+          });
+          checks.push({
+            name: "投降终局音效已触发",
+            pass: window.__chessSoundEvents.includes("game_lose"),
           });
           click("#restart-button");
           await wait(100);
@@ -221,6 +283,11 @@ async function createWindow() {
               text("#check-message").includes("黑方王正在被将军") &&
               document.querySelectorAll(".square.in-check").length === 1,
           });
+          checks.push({
+            name: "将军与黑方落子音效已触发",
+            pass: window.__chessSoundEvents.includes("check") &&
+              window.__chessSoundEvents.includes("move_opponent"),
+          });
           await playMove("g7", "g6");
           checks.push({
             name: "解除将军后隐藏提示",
@@ -238,6 +305,16 @@ async function createWindow() {
             pass: document.querySelector("#info-dialog").open &&
               text("#info-message").includes("下一阶段"),
           });
+          if (originalVolume === null) {
+            localStorage.removeItem("chess-sound-volume");
+          } else {
+            localStorage.setItem("chess-sound-volume", originalVolume);
+          }
+          if (originalMuted === null) {
+            localStorage.removeItem("chess-sound-muted");
+          } else {
+            localStorage.setItem("chess-sound-muted", originalMuted);
+          }
           return {
             passed: checks.every((check) => check.pass),
             checks,
@@ -313,12 +390,18 @@ async function createWindow() {
             true,
           );
         }
+        if (screenshotSettings) {
+          await mainWindow.webContents.executeJavaScript(
+            "document.querySelector('#settings-game-button').click()",
+            true,
+          );
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, 900));
       if (!screenshotHome) {
         await new Promise((resolve) => setTimeout(resolve, 600));
       }
-      if (screenshotCheck) {
+      if (screenshotCheck || screenshotSettings) {
         mainWindow.showInactive();
         await new Promise((resolve) => setTimeout(resolve, 300));
       }

@@ -15,6 +15,16 @@
     <div class="ambient ambient-two"></div>
 
     <main id="home-view" class="view home-view">
+      <button
+        id="settings-home-button"
+        class="settings-button"
+        type="button"
+        aria-label="打开设置"
+      >
+        <span aria-hidden="true">⚙</span>
+        设置
+      </button>
+
       <header class="hero">
         <div class="brand-mark">♞</div>
         <p class="eyebrow">YI JING · CHESS</p>
@@ -68,9 +78,34 @@
             <h2>本地对战</h2>
           </div>
         </div>
-        <button id="flip-button" class="icon-button" type="button" title="翻转棋盘">
-          ⇅
-        </button>
+        <div class="header-actions">
+          <button
+            id="settings-game-button"
+            class="icon-button settings-icon-button"
+            type="button"
+            title="设置"
+            aria-label="打开设置"
+          >
+            ⚙
+          </button>
+          <button
+            id="sound-button"
+            class="icon-button sound-button"
+            type="button"
+            title="关闭音效"
+            aria-label="关闭音效"
+          >
+            <span id="sound-icon" aria-hidden="true">♪</span>
+          </button>
+          <button
+            id="flip-button"
+            class="icon-button"
+            type="button"
+            title="翻转棋盘"
+          >
+            ⇅
+          </button>
+        </div>
       </header>
 
       <section class="game-layout">
@@ -199,6 +234,69 @@
         </p>
         <div class="dialog-actions single">
           <button class="primary-button" value="close">知道了</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="settings-dialog" class="app-dialog settings-dialog">
+      <form method="dialog" class="dialog-body">
+        <div class="settings-heading">
+          <div>
+            <p class="eyebrow">SETTINGS</p>
+            <h3>设置</h3>
+          </div>
+          <button
+            id="settings-close"
+            class="dialog-close"
+            type="button"
+            aria-label="关闭设置"
+          >
+            ×
+          </button>
+        </div>
+
+        <section class="settings-section">
+          <div class="settings-row">
+            <div>
+              <strong>音效</strong>
+              <p id="sound-setting-status">游戏与界面提示音已开启</p>
+            </div>
+            <button
+              id="settings-sound-toggle"
+              class="toggle-switch"
+              type="button"
+              role="switch"
+              aria-checked="true"
+              aria-label="音效开关"
+            >
+              <span></span>
+            </button>
+          </div>
+
+          <div class="volume-block">
+            <div class="volume-heading">
+              <label for="volume-slider">主音量</label>
+              <output id="volume-value" for="volume-slider">70%</output>
+            </div>
+            <input
+              id="volume-slider"
+              class="volume-slider"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value="70"
+            />
+            <button id="sound-preview" class="preview-button" type="button">
+              ♪ 试听音效
+            </button>
+          </div>
+        </section>
+
+        <div class="dialog-actions single">
+          <button id="settings-done" class="primary-button" type="button">
+            完成
+          </button>
         </div>
       </form>
     </dialog>
