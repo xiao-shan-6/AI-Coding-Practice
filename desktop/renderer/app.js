@@ -80,6 +80,19 @@ const confirmMessage = document.querySelector("#confirm-message");
 const confirmOk = document.querySelector("#confirm-ok");
 const confirmCancel = document.querySelector("#confirm-cancel");
 const infoDialog = document.querySelector("#info-dialog");
+const onlineView = document.querySelector("#online-view");
+const onlineLobby = document.querySelector("#online-lobby");
+const onlineRoomPanel = document.querySelector("#online-room-panel");
+const onlineLobbyMessage = document.querySelector("#online-lobby-message");
+const onlineRoomTitle = document.querySelector("#online-room-title");
+const roomRoleCopy = document.querySelector("#room-role-copy");
+const roomUrlInput = document.querySelector("#room-url-input");
+const roomStatusText = document.querySelector("#room-status-text");
+const joinUrlInput = document.querySelector("#join-url-input");
+const createRoomButton = document.querySelector("#create-room-button");
+const joinRoomButton = document.querySelector("#join-room-button");
+const gameModeLabel = document.querySelector("#game-mode-label");
+const gameModeTitle = document.querySelector("#game-mode-title");
 const soundButton = document.querySelector("#sound-button");
 const soundIcon = document.querySelector("#sound-icon");
 const settingsHomeButton = document.querySelector("#settings-home-button");
@@ -105,6 +118,11 @@ let confirmAction = null;
 let toastTimer = null;
 let volumePreviewTimer = null;
 let requesting = false;
+let onlineRole = null;
+let onlinePlayerColor = "white";
+let onlineHostColor = "white";
+let onlineRoomUrl = "";
+let onlineStateReceived = false;
 let soundMuted = localStorage.getItem("chess-sound-muted") === "true";
 const storedSoundVolume = localStorage.getItem("chess-sound-volume");
 let soundVolume = storedSoundVolume === null ? 0.7 : Number(storedSoundVolume);
@@ -359,7 +377,11 @@ function renderTurn() {
   }
   const side = state.turn;
   const player = side === "white" ? "白方" : "黑方";
-  turnTitle.textContent = gameFinished ? "对局结束" : `${player}落子`;
+  const isYourTurn =
+    Boolean(onlineRole) && side === onlinePlayerColor && !gameFinished;
+  turnTitle.textContent = gameFinished
+    ? "对局结束"
+    : `${player}落子${isYourTurn ? "（你）" : ""}`;
   turnSubtitle.textContent = gameFinished
     ? "Match finished"
     : side === "white"
@@ -385,8 +407,8 @@ function renderTurn() {
 function renderMoves() {
   moveList.replaceChildren();
   moveCount.textContent = `${moves.length} 步`;
-  undoButton.disabled = moves.length === 0;
-  restartButton.disabled = false;
+  undoButton.disabled = moves.length === 0 || Boolean(onlineRole);
+  restartButton.disabled = Boolean(onlineRole) && onlineRole !== "host";
   resignButton.disabled = gameFinished;
 
   if (moves.length === 0) {
@@ -473,16 +495,8 @@ async function loadState(nextMoves, options = {}) {
   }
 }
 
-async function playMove(move) {
-  if (!state || gameFinished) {
-    return;
-  }
-  if (!state.legal.includes(move)) {
-    playSound("ui_illegal", 0.45);
-    showToast("这个落点不合规则");
-    return;
-  }
-  const cells = boardArray(state.fen);
+function moveSoundName(move, priorState) {
+  const cells = boardArray(priorState.fen);
   const movingPiece = pieceAt(cells, move.slice(0, 2)).toLowerCase();
   const targetPiece = pieceAt(cells, move.slice(2, 4));
   const from = move.slice(0, 2);
@@ -493,7 +507,7 @@ async function playMove(move) {
   const isEnPassant =
     movingPiece === "p" && !targetPiece && from[0] !== to[0];
   let soundName =
-    state.turn === "white" ? "move_self" : "move_opponent";
+    priorState.turn === "white" ? "move_self" : "move_opponent";
   if (targetPiece || isEnPassant) {
     soundName = "capture";
   }
@@ -503,6 +517,33 @@ async function playMove(move) {
   if (move.length === 5) {
     soundName = "promote";
   }
+  return soundName;
+}
+
+async function playMove(move) {
+  if (!state || gameFinished) {
+    return;
+  }
+  if (!state.legal.includes(move)) {
+    playSound("ui_illegal", 0.45);
+    showToast("这个落点不合规则");
+    return;
+  }
+  if (onlineRole) {
+    selectedSquare = null;
+    requesting = true;
+    renderBoard();
+    try {
+      const result = await window.chessAPI.makeOnlineMove(move);
+      if (!result?.ok) {
+        showToast(result?.message || "联网走法发送失败。");
+      }
+    } finally {
+      requesting = false;
+    }
+    return;
+  }
+  const soundName = moveSoundName(move, state);
   playSound(soundName, soundName === "capture" ? 0.58 : 0.54);
   const nextMoves = [...moves, move];
   selectedSquare = null;
@@ -628,12 +669,278 @@ function backHome() {
   selectedSquare = null;
 }
 
+function setGameMode(mode) {
+  const online = mode === "online";
+  gameModeLabel.textContent = online ? "ONLINE MATCH" : "LOCAL MATCH";
+  gameModeTitle.textContent = online ? "联网对战" : "本地对战";
+}
+
+function showOnlineLobby() {
+  homeView.classList.add("hidden");
+  gameView.classList.add("hidden");
+  onlineView.classList.remove("hidden");
+  onlineLobby.classList.remove("hidden");
+  onlineRoomPanel.classList.add("hidden");
+  onlineLobbyMessage.textContent =
+    "同一局域网可直接连接；跨网络使用时，房间地址必须能从对方电脑访问。";
+}
+
+function showRoomPanel({ title, copy, url, status }) {
+  homeView.classList.add("hidden");
+  gameView.classList.add("hidden");
+  onlineView.classList.remove("hidden");
+  onlineLobby.classList.add("hidden");
+  onlineRoomPanel.classList.remove("hidden");
+  onlineRoomTitle.textContent = title;
+  roomRoleCopy.textContent = copy;
+  roomUrlInput.value = url;
+  roomStatusText.textContent = status;
+}
+
+function resetOnlineSession() {
+  onlineRole = null;
+  onlinePlayerColor = "white";
+  onlineHostColor = "white";
+  onlineRoomUrl = "";
+  onlineStateReceived = false;
+  requesting = false;
+  moves = [];
+  state = null;
+  selectedSquare = null;
+  lastMove = null;
+  gameFinished = false;
+  finalMessage = "";
+}
+
+async function leaveOnlineSession({ goHome = true } = {}) {
+  await window.chessAPI.leaveOnlineRoom().catch(() => {});
+  resetOnlineSession();
+  setGameMode("local");
+  if (goHome) {
+    backHome();
+  }
+}
+
+async function enterOnlineLobby() {
+  await leaveOnlineSession({ goHome: false });
+  showOnlineLobby();
+}
+
+async function createRoom() {
+  createRoomButton.disabled = true;
+  onlineLobbyMessage.textContent = "正在建立房间…";
+  try {
+    const info = await window.chessAPI.createOnlineRoom();
+    onlineRole = "host";
+    onlinePlayerColor = info.hostColor || "white";
+    onlineHostColor = onlinePlayerColor;
+    onlineRoomUrl = info.roomUrl;
+    onlineStateReceived = false;
+    showRoomPanel({
+      title: "等待对手加入",
+      copy: "房间已经建立。你是主机并执白棋。",
+      url: info.roomUrl,
+      status: "正在等待对手连接…",
+    });
+  } catch (error) {
+    onlineLobbyMessage.textContent = error.message || "创建房间失败。";
+    showToast(error.message || "创建房间失败");
+  } finally {
+    createRoomButton.disabled = false;
+  }
+}
+
+async function joinRoom() {
+  const url = joinUrlInput.value.trim();
+  if (!url) {
+    joinUrlInput.focus();
+    showToast("请输入主机分享的房间网址");
+    return;
+  }
+  onlineRole = "guest";
+  onlinePlayerColor = "black";
+  onlineStateReceived = false;
+  onlineRoomUrl = url;
+  joinRoomButton.disabled = true;
+  showRoomPanel({
+    title: "正在加入房间",
+    copy: "正在连接主机并同步棋局。",
+    url,
+    status: "连接房间中…",
+  });
+  try {
+    const info = await window.chessAPI.joinOnlineRoom(url);
+    onlineRoomUrl = info.roomUrl;
+    roomUrlInput.value = info.roomUrl;
+    if (!onlineStateReceived) {
+      showRoomPanel({
+        title: "已连接",
+        copy: "连接成功，正在等待主机同步棋局。",
+        url: info.roomUrl,
+        status: "正在同步棋局…",
+      });
+    }
+  } catch (error) {
+    resetOnlineSession();
+    showOnlineLobby();
+    onlineLobbyMessage.textContent = error.message || "加入房间失败。";
+    showToast(error.message || "加入房间失败");
+  } finally {
+    joinRoomButton.disabled = false;
+  }
+}
+
+function startOnlineView() {
+  homeView.classList.add("hidden");
+  onlineView.classList.add("hidden");
+  gameView.classList.remove("hidden");
+  setGameMode("online");
+}
+
+function applyOnlineState(payload) {
+  if (!onlineRole) {
+    return;
+  }
+  const previousState = state;
+  const previousMoves = moves.length;
+  const incomingMoves = Array.isArray(payload.moves) ? payload.moves : [];
+  const incomingLastMove = incomingMoves.at(-1);
+  const firstState = gameView.classList.contains("hidden");
+  onlineStateReceived = true;
+  onlineHostColor = payload.hostColor || "white";
+  onlinePlayerColor =
+    onlineRole === "host" ? onlineHostColor : payload.guestColor || "black";
+  onlineRoomUrl = payload.roomUrl || onlineRoomUrl;
+  state = payload.state;
+  moves = [...incomingMoves];
+  selectedSquare = null;
+  lastMove = incomingLastMove || null;
+  gameFinished = false;
+  finalMessage = "";
+  requesting = false;
+
+  if (
+    incomingLastMove &&
+    incomingMoves.length === previousMoves + 1 &&
+    previousState
+  ) {
+    const soundName = moveSoundName(incomingLastMove, previousState);
+    playSound(soundName, soundName === "capture" ? 0.58 : 0.54);
+  } else if (previousMoves > 0 && incomingMoves.length === 0) {
+    playSound("game_start", 0.5);
+  }
+
+  if (firstState) {
+    flipped = onlineRole === "guest";
+  }
+  startOnlineView();
+  applyTheme();
+  renderBoard();
+  renderTurn();
+  renderMoves();
+
+  if (["checkmate", "stalemate"].includes(state.status) ||
+      state.status.startsWith("draw_")) {
+    finishGame(state.status);
+  } else if (state.status === "check") {
+    playSound("check", 0.92, 130);
+    showToast("将军！");
+  }
+}
+
+function finishOnlineGame(payload) {
+  if (payload.state) {
+    state = payload.state;
+  }
+  if (Array.isArray(payload.moves)) {
+    moves = [...payload.moves];
+  }
+  gameFinished = true;
+  const winner = payload.winner === "white" ? "白方" : "黑方";
+  const loser = payload.loser === "white" ? "白方" : "黑方";
+  finalMessage = `${winner}获胜 · ${loser}投降`;
+  const localPlayerWon = payload.winner === onlinePlayerColor;
+  playSound(localPlayerWon ? "game_win" : "game_lose", 0.92, 100);
+  renderTurn();
+  renderMoves();
+  renderBoard();
+}
+
+function handleOnlineEvent(payload) {
+  if (!payload || !payload.type) {
+    return;
+  }
+  if (payload.type === "state") {
+    applyOnlineState(payload);
+    return;
+  }
+  if (payload.type === "peerJoined") {
+    roomStatusText.textContent = "对手已加入，正在开局…";
+    return;
+  }
+  if (payload.type === "gameover") {
+    finishOnlineGame(payload);
+    return;
+  }
+  if (payload.type === "peerLeft") {
+    if (onlineRole === "host") {
+      onlineStateReceived = false;
+      gameFinished = false;
+      finalMessage = "";
+      showRoomPanel({
+        title: "等待对手重新加入",
+        copy: "对手离开了房间。房间仍然开放，新对手加入后将重新开局。",
+        url: onlineRoomUrl,
+        status: "正在等待新的对手连接…",
+      });
+    } else if (onlineRole === "guest") {
+      leaveOnlineSession();
+      document.querySelector("#info-title").textContent = "连接已断开";
+      document.querySelector("#info-message").textContent =
+        payload.message || "主机已关闭房间。";
+      infoDialog.showModal();
+    }
+    return;
+  }
+  if (payload.type === "onlineError") {
+    showToast(payload.message || "联网操作失败");
+  }
+}
+
 document.querySelector("#local-card").addEventListener("click", enterLocalGame);
-document.querySelector("#online-card").addEventListener("click", () => {
-  infoDialog.showModal();
+document.querySelector("#online-card").addEventListener("click", enterOnlineLobby);
+document.querySelector("#online-back-button").addEventListener("click", () => {
+  leaveOnlineSession();
+});
+document.querySelector("#leave-room-button").addEventListener("click", () => {
+  leaveOnlineSession();
+});
+createRoomButton.addEventListener("click", createRoom);
+joinRoomButton.addEventListener("click", joinRoom);
+joinUrlInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    joinRoom();
+  }
+});
+document.querySelector("#copy-room-url").addEventListener("click", async () => {
+  await window.chessAPI.copyText(roomUrlInput.value);
+  showToast("房间网址已复制");
 });
 
 document.querySelector("#home-button").addEventListener("click", () => {
+  if (onlineRole) {
+    askConfirmation({
+      title: "离开联网房间？",
+      message:
+        onlineRole === "host"
+          ? "关闭房间后，当前对手将断开连接。"
+          : "你将离开当前联网对局。",
+      confirmLabel: "离开房间",
+      danger: true,
+      onConfirm: () => leaveOnlineSession(),
+    });
+    return;
+  }
   if (moves.length === 0 || gameFinished) {
     backHome();
     return;
@@ -700,6 +1007,25 @@ soundPreview.addEventListener("click", () => {
 });
 
 restartButton.addEventListener("click", () => {
+  if (onlineRole) {
+    if (onlineRole !== "host") {
+      showToast("只有主机可以重新开始对局");
+      return;
+    }
+    askConfirmation({
+      title: "重新开始联网对局？",
+      message: "双方棋盘与棋谱都会被重置。",
+      confirmLabel: "重新开始",
+      danger: false,
+      onConfirm: async () => {
+        const result = await window.chessAPI.restartOnlineGame();
+        if (!result?.ok) {
+          showToast(result?.message || "重新开始失败");
+        }
+      },
+    });
+    return;
+  }
   const restart = async () => {
     gameFinished = false;
     finalMessage = "";
@@ -727,6 +1053,21 @@ resignButton.addEventListener("click", () => {
     return;
   }
   const loser = state.turn === "white" ? "白方" : "黑方";
+  if (onlineRole) {
+    askConfirmation({
+      title: "确认投降？",
+      message: "投降后联网对局立即结束。",
+      confirmLabel: "确认投降",
+      danger: true,
+      onConfirm: async () => {
+        const result = await window.chessAPI.resignOnlineGame();
+        if (!result?.ok) {
+          showToast(result?.message || "投降操作失败");
+        }
+      },
+    });
+    return;
+  }
   askConfirmation({
     title: "确认投降？",
     message: `${loser}认输后，本局立即结束。`,
@@ -753,6 +1094,7 @@ buildThemePicker();
 applyTheme();
 initializeSounds();
 updateSoundControl();
+window.chessAPI.onOnlineEvent(handleOnlineEvent);
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && ![...document.querySelectorAll("dialog")].some(
     (dialog) => dialog.open,

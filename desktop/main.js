@@ -1,7 +1,14 @@
-const { app, BrowserWindow, ipcMain, Menu } = require("electron");
+const {
+  app,
+  BrowserWindow,
+  clipboard,
+  ipcMain,
+  Menu,
+} = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { OnlineRoomClient, OnlineRoomHost } = require("./online");
 
 const isWindows = process.platform === "win32";
 const engineName = isWindows ? "chess.exe" : "chess";
@@ -14,6 +21,13 @@ const screenshotPath = screenshotArgument
 const screenshotHome = process.argv.includes("--screenshot-home");
 const screenshotCheck = process.argv.includes("--screenshot-check");
 const screenshotSettings = process.argv.includes("--screenshot-settings");
+const screenshotOnline = process.argv.includes("--screenshot-online");
+const onlineJoinE2EArgument = process.argv.find((argument) =>
+  argument.startsWith("--online-join-e2e="),
+);
+const onlineJoinE2EUrl = onlineJoinE2EArgument
+  ? onlineJoinE2EArgument.slice("--online-join-e2e=".length)
+  : null;
 const uiTestMode = process.argv.includes("--ui-test");
 
 app.commandLine.appendSwitch(
@@ -25,6 +39,8 @@ let mainWindow = null;
 let engine = null;
 let outputBuffer = "";
 let pendingState = null;
+let onlineHost = null;
+let onlineClient = null;
 
 function enginePath() {
   if (app.isPackaged) {
@@ -125,13 +141,100 @@ ipcMain.handle("app:close", async () => {
   app.quit();
 });
 
+ipcMain.handle("app:copy", async (_event, text) => {
+  clipboard.writeText(String(text || ""));
+  return true;
+});
+
+function sendOnlineEvent(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("online:event", payload);
+  }
+}
+
+async function closeOnlineSessions() {
+  if (onlineClient) {
+    onlineClient.close();
+    onlineClient = null;
+  }
+  if (onlineHost) {
+    const room = onlineHost;
+    onlineHost = null;
+    await room.close();
+  }
+}
+
+ipcMain.handle("online:create", async () => {
+  await closeOnlineSessions();
+  const host = new OnlineRoomHost({
+    getState: requestState,
+    onEvent: sendOnlineEvent,
+  });
+  onlineHost = host;
+  try {
+    return await host.start();
+  } catch (error) {
+    onlineHost = null;
+    await host.close();
+    throw error;
+  }
+});
+
+ipcMain.handle("online:join", async (_event, roomUrl) => {
+  await closeOnlineSessions();
+  const client = new OnlineRoomClient({ onEvent: sendOnlineEvent });
+  onlineClient = client;
+  try {
+    return await client.join(roomUrl);
+  } catch (error) {
+    onlineClient = null;
+    client.close();
+    throw error;
+  }
+});
+
+ipcMain.handle("online:move", async (_event, move) => {
+  if (onlineHost) {
+    return onlineHost.submitMove("host", move);
+  }
+  if (onlineClient) {
+    return onlineClient.send({ type: "move", move });
+  }
+  return { ok: false, message: "当前不在联网房间中。" };
+});
+
+ipcMain.handle("online:resign", async () => {
+  if (onlineHost) {
+    return onlineHost.resign("host");
+  }
+  if (onlineClient) {
+    return onlineClient.send({ type: "resign" });
+  }
+  return { ok: false, message: "当前不在联网房间中。" };
+});
+
+ipcMain.handle("online:restart", async () => {
+  if (onlineHost) {
+    return onlineHost.restart("host");
+  }
+  if (onlineClient) {
+    return { ok: false, message: "只有主机可以重新开始对局。" };
+  }
+  return { ok: false, message: "当前不在联网房间中。" };
+});
+
+ipcMain.handle("online:leave", async () => {
+  await closeOnlineSessions();
+  return true;
+});
+
 async function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1240,
     height: 900,
     minWidth: 980,
     minHeight: 760,
-    show: !screenshotPath && !uiTestMode,
+    show: !screenshotPath && !uiTestMode && !onlineJoinE2EUrl,
     backgroundColor: "#11100e",
     title: "弈境 · 国际象棋",
     autoHideMenuBar: true,
@@ -299,12 +402,24 @@ async function createWindow() {
           click("#confirm-ok");
           await wait(200);
           click("#online-card");
-          await wait(100);
+          await wait(300);
           checks.push({
-            name: "联网入口显示占位说明",
-            pass: document.querySelector("#info-dialog").open &&
-              text("#info-message").includes("下一阶段"),
+            name: "联网大厅显示创建与加入入口",
+            pass: !document.querySelector("#online-view").classList.contains("hidden") &&
+              !document.querySelector("#online-lobby").classList.contains("hidden") &&
+              Boolean(document.querySelector("#create-room-button")) &&
+              Boolean(document.querySelector("#join-url-input")),
           });
+          click("#create-room-button");
+          await wait(800);
+          checks.push({
+            name: "联网主机可创建房间网址",
+            pass: !document.querySelector("#online-room-panel").classList.contains("hidden") &&
+              document.querySelector("#room-url-input").value.startsWith("http://") &&
+              document.querySelector("#room-url-input").value.includes("/room/"),
+          });
+          click("#leave-room-button");
+          await wait(300);
           if (originalVolume === null) {
             localStorage.removeItem("chess-sound-volume");
           } else {
@@ -336,6 +451,65 @@ async function createWindow() {
     } finally {
       app.quit();
     }
+  } else if (onlineJoinE2EUrl) {
+    try {
+      const result = await mainWindow.webContents.executeJavaScript(
+        `(async () => {
+          const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          const click = (selector) => document.querySelector(selector)?.click();
+          const text = (selector) => document.querySelector(selector)?.textContent?.trim() || "";
+          const waitUntil = async (predicate, timeout = 12000) => {
+            const started = Date.now();
+            while (Date.now() - started < timeout) {
+              if (predicate()) return true;
+              await wait(100);
+            }
+            return false;
+          };
+          click("#online-card");
+          await wait(500);
+          const input = document.querySelector("#join-url-input");
+          input.value = ${JSON.stringify(onlineJoinE2EUrl)};
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          click("#join-room-button");
+          const enteredGame = await waitUntil(
+            () => !document.querySelector("#game-view").classList.contains("hidden"),
+          );
+          const blackTurn = await waitUntil(
+            () => text("#turn-title").includes("黑方"),
+          );
+          if (blackTurn) {
+            click('[data-square="e7"]');
+            await wait(100);
+            click('[data-square="e5"]');
+            await wait(900);
+          }
+          return {
+            enteredGame,
+            blackTurn,
+            onlineTitle: text("#game-mode-title"),
+            moveCount: text("#move-count"),
+            turn: text("#turn-title"),
+            passed: enteredGame && blackTurn &&
+              text("#game-mode-title") === "联网对战" &&
+              text("#move-count") === "2 步",
+          };
+        })()`,
+        true,
+      );
+      const reportPath = path.resolve("artifacts/online-ui-test.json");
+      await fs.mkdir(path.dirname(reportPath), { recursive: true });
+      await fs.writeFile(reportPath, `${JSON.stringify(result, null, 2)}\n`);
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.passed) {
+        process.exitCode = 1;
+      }
+    } catch (error) {
+      console.error(error);
+      process.exitCode = 1;
+    } finally {
+      app.quit();
+    }
   } else if (screenshotPath) {
     try {
       await mainWindow.webContents.executeJavaScript(
@@ -350,7 +524,12 @@ async function createWindow() {
         })()`,
         true,
       );
-      if (!screenshotHome) {
+      if (screenshotOnline) {
+        await mainWindow.webContents.executeJavaScript(
+          "document.querySelector('#online-card').click()",
+          true,
+        );
+      } else if (!screenshotHome) {
         await mainWindow.webContents.executeJavaScript(
           "document.querySelector('#local-card').click()",
           true,
@@ -398,10 +577,10 @@ async function createWindow() {
         }
       }
       await new Promise((resolve) => setTimeout(resolve, 900));
-      if (!screenshotHome) {
+      if (!screenshotHome && !screenshotOnline) {
         await new Promise((resolve) => setTimeout(resolve, 600));
       }
-      if (screenshotCheck || screenshotSettings) {
+      if (screenshotCheck || screenshotSettings || screenshotOnline) {
         mainWindow.showInactive();
         await new Promise((resolve) => setTimeout(resolve, 300));
       }
@@ -440,4 +619,6 @@ app.on("before-quit", () => {
   if (engine && !engine.killed) {
     engine.kill();
   }
+  onlineHost?.close().catch(() => {});
+  onlineClient?.close();
 });

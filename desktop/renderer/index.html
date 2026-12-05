@@ -48,7 +48,7 @@
           <span class="mode-icon">⌁</span>
           <span class="mode-title">联网对战</span>
           <span class="mode-description">跨屏对弈，匹配对手</span>
-          <span class="coming-soon">即将开放</span>
+          <span class="coming-soon">创建或加入</span>
         </button>
       </section>
 
@@ -68,14 +68,92 @@
       />
     </main>
 
+    <main id="online-view" class="view online-view hidden">
+      <header class="online-header">
+        <button id="online-back-button" class="text-button" type="button">
+          ← 返回
+        </button>
+        <div class="game-title">
+          <span class="mini-logo">⌁</span>
+          <div>
+            <p class="eyebrow">ONLINE MATCH</p>
+            <h2>联网对战</h2>
+          </div>
+        </div>
+        <span></span>
+      </header>
+
+      <section id="online-lobby" class="online-lobby">
+        <div class="online-hero">
+          <p class="eyebrow">PLAY TOGETHER</p>
+          <h1>隔屏对弈</h1>
+          <p>主机创建房间并分享网址，另一方粘贴网址加入。</p>
+        </div>
+
+        <div class="online-actions-grid">
+          <article class="online-action-card">
+            <span class="online-card-number">01</span>
+            <span class="mode-icon">♜</span>
+            <h3>创建房间</h3>
+            <p>本机成为主机并执白棋，等待对手加入。</p>
+            <button id="create-room-button" class="primary-button" type="button">
+              创建并分享房间
+            </button>
+          </article>
+
+          <article class="online-action-card">
+            <span class="online-card-number">02</span>
+            <span class="mode-icon">⌁</span>
+            <h3>加入房间</h3>
+            <p>粘贴主机分享的完整房间网址。</p>
+            <label class="join-url-label" for="join-url-input">房间网址</label>
+            <input
+              id="join-url-input"
+              class="join-url-input"
+              type="url"
+              spellcheck="false"
+              placeholder="http://192.168.1.10:12345/room/..."
+            />
+            <button id="join-room-button" class="primary-button" type="button">
+              连接房间
+            </button>
+          </article>
+        </div>
+
+        <p id="online-lobby-message" class="online-lobby-message">
+          同一局域网可直接连接；跨网络使用时，房间地址必须能从对方电脑访问。
+        </p>
+      </section>
+
+      <section id="online-room-panel" class="online-room-panel hidden">
+        <div class="room-mark">⌁</div>
+        <p class="eyebrow">ROOM CREATED</p>
+        <h1 id="online-room-title">等待对手加入</h1>
+        <p id="room-role-copy">房间已经建立，你将成为白方主机。</p>
+        <div class="room-url-row">
+          <input id="room-url-input" type="text" readonly />
+          <button id="copy-room-url" class="secondary-button" type="button">
+            复制网址
+          </button>
+        </div>
+        <div class="room-status">
+          <span class="room-status-dot"></span>
+          <span id="room-status-text">正在等待对手连接…</span>
+        </div>
+        <button id="leave-room-button" class="wide-quiet-button" type="button">
+          关闭房间并返回
+        </button>
+      </section>
+    </main>
+
     <main id="game-view" class="view game-view hidden">
       <header class="game-header">
         <button id="home-button" class="text-button" type="button">← 返回</button>
         <div class="game-title">
           <span class="mini-logo">♞</span>
           <div>
-            <p class="eyebrow">LOCAL MATCH</p>
-            <h2>本地对战</h2>
+            <p id="game-mode-label" class="eyebrow">LOCAL MATCH</p>
+            <h2 id="game-mode-title">本地对战</h2>
           </div>
         </div>
         <div class="header-actions">
