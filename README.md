@@ -29,6 +29,21 @@ dist/YiJing-Chess-win32-x64/YiJing-Chess.exe
 必须保留整个 `YiJing-Chess-win32-x64` 目录，因为其中包含 Electron
 运行库、界面资源和内置 `chess.exe`。
 
+### 打开游戏
+
+最直接的方式是双击项目根目录中的：
+
+```text
+启动游戏.cmd
+```
+
+也可以进入 `dist/YiJing-Chess-win32-x64`，双击
+`YiJing-Chess.exe`。
+
+如果要把游戏发给其他电脑，请发送并解压
+`artifacts/YiJing-Chess-win32-x64.zip`，然后双击解压目录中的
+`YiJing-Chess.exe`。不要只复制单独的 EXE。
+
 从源码启动：
 
 ```powershell
