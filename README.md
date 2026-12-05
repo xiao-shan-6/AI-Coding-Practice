@@ -1,9 +1,56 @@
-# AI 国际象棋
+# 弈境国际象棋
 
-一个仅依赖 C++17 标准库的终端国际象棋程序，包含完整规则、UCI
-接口、人机对战、SAN/UCI 记谱、迭代加深搜索和自测工具。
+一个以 C++17 棋规引擎为核心的桌面国际象棋应用。图形界面负责棋盘、
+选子、合法落点高亮、棋谱和操作按钮；所有合法性与终局判定均通过
+UCI 扩展接口交给经过 perft 验证的 C++ 引擎。
 
-## 构建
+![首页](docs/screenshots/home.png)
+
+![本地对战](docs/screenshots/game.png)
+
+## 桌面应用
+
+当前版本包含：
+
+- 首页选择“本地对战”或“联网对战”。
+- 本地双人同屏对战。
+- 当前回合、将军和终局状态提示。
+- 选子、合法落点、可吃目标及上一步高亮。
+- 投降、重新开始、悔棋、翻转棋盘和返回主菜单。
+- 6 套棋盘主题，使用提供的完整素材包。
+- 联网对战入口已展示，但明确标记为“即将开放”；本版本不包含网络代码。
+
+Windows x64 便携版位于：
+
+```text
+dist/YiJing-Chess-win32-x64/YiJing-Chess.exe
+```
+
+必须保留整个 `YiJing-Chess-win32-x64` 目录，因为其中包含 Electron
+运行库、界面资源和内置 `chess.exe`。
+
+从源码启动：
+
+```powershell
+npm install
+npm start
+```
+
+重新编译引擎并打包：
+
+```powershell
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+npm run package:win
+```
+
+界面和交互自动化测试：
+
+```powershell
+npm run test:ui
+```
+
+## C++ 引擎构建
 
 ### CMake（推荐）
 
@@ -42,7 +89,7 @@ g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic \
 Windows 控制台若不能正确显示 Unicode 棋子，可先执行 `chcp 65001`，
 或使用 `--ascii` 切换为 `KQRBNP` 字符。
 
-## 运行
+## 终端与 UCI
 
 ```text
 chess                         启动时选择双人或人机
@@ -81,7 +128,7 @@ quit                退出
 格式（`Nf3`、`O-O`、`exd5`）。只输入起始格（如 `e2`）时，
 程序会高亮该棋子的全部合法落点，再输入目标格即可。
 
-## 实现摘要
+## 引擎实现摘要
 
 - 六类棋子走法、阻挡和合法王安全检查。
 - 王车易位、吃过路兵、四种升变。
@@ -111,4 +158,5 @@ Kiwipete depth2=2039
 Kiwipete depth3=97862
 ```
 
-其余规则冒烟测试均由 `chess --self-test` 自动验证。
+其余规则冒烟测试均由 `chess --self-test` 自动验证。桌面端通过
+`appstate` 查询获得 FEN、行棋方、合法着法和终局状态。

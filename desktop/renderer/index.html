@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>弈境 · 国际象棋</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <main id="home-view" class="view home-view">
+      <header class="hero">
+        <div class="brand-mark">♞</div>
+        <p class="eyebrow">YI JING · CHESS</p>
+        <h1>弈境</h1>
+        <p class="hero-copy">
+          一方棋盘，两种目光。选择对局方式，开始一场安静的较量。
+        </p>
+      </header>
+
+      <section class="mode-grid" aria-label="选择对局方式">
+        <button id="local-card" class="mode-card local-card">
+          <span class="mode-index">01</span>
+          <span class="mode-icon">♜</span>
+          <span class="mode-title">本地对战</span>
+          <span class="mode-description">双人同屏，轮流落子</span>
+          <span class="mode-action">开始对局 <b>→</b></span>
+        </button>
+
+        <button id="online-card" class="mode-card online-card">
+          <span class="mode-index">02</span>
+          <span class="mode-icon">⌁</span>
+          <span class="mode-title">联网对战</span>
+          <span class="mode-description">跨屏对弈，匹配对手</span>
+          <span class="coming-soon">即将开放</span>
+        </button>
+      </section>
+
+      <section class="theme-section">
+        <div>
+          <p class="section-label">棋盘主题</p>
+          <p class="section-copy">选择你喜欢的木色与光影。</p>
+        </div>
+        <div id="theme-picker" class="theme-picker" aria-label="棋盘主题"></div>
+      </section>
+
+      <img
+        class="hero-board"
+        src="../../assets/boards/setup_walnut_800.png"
+        alt=""
+        aria-hidden="true"
+      />
+    </main>
+
+    <main id="game-view" class="view game-view hidden">
+      <header class="game-header">
+        <button id="home-button" class="text-button" type="button">← 返回</button>
+        <div class="game-title">
+          <span class="mini-logo">♞</span>
+          <div>
+            <p class="eyebrow">LOCAL MATCH</p>
+            <h2>本地对战</h2>
+          </div>
+        </div>
+        <button id="flip-button" class="icon-button" type="button" title="翻转棋盘">
+          ⇅
+        </button>
+      </header>
+
+      <section class="game-layout">
+        <div class="board-column">
+          <div class="board-frame">
+            <div id="board" class="board" aria-label="国际象棋棋盘">
+              <div id="board-surface" class="board-surface"></div>
+              <div id="squares" class="squares"></div>
+            </div>
+          </div>
+          <div class="board-caption">
+            <span>点击棋子查看合法落点</span>
+            <span id="engine-state">棋规引擎已连接</span>
+          </div>
+        </div>
+
+        <aside class="game-panel">
+          <section id="turn-card" class="turn-card">
+            <div class="turn-piece-wrap">
+              <img id="turn-piece" src="../../assets/pieces/png/w_king_256.png" alt="" />
+            </div>
+            <div>
+              <p class="panel-label">当前回合</p>
+              <h3 id="turn-title">白方落子</h3>
+              <p id="turn-subtitle">White to move</p>
+            </div>
+          </section>
+
+          <section id="status-card" class="status-card">
+            <span class="status-dot"></span>
+            <div>
+              <p class="panel-label">对局状态</p>
+              <p id="status-text">对局进行中</p>
+            </div>
+          </section>
+
+          <section class="moves-card">
+            <div class="card-heading">
+              <p class="panel-label">棋谱</p>
+              <span id="move-count">0 步</span>
+            </div>
+            <ol id="move-list" class="move-list">
+              <li class="empty-moves">落子后，棋谱将显示在这里</li>
+            </ol>
+          </section>
+
+          <div class="game-actions">
+            <button id="undo-button" class="secondary-button" type="button">悔棋</button>
+            <button id="restart-button" class="secondary-button" type="button">
+              重新开始
+            </button>
+            <button id="resign-button" class="danger-button" type="button">投降</button>
+          </div>
+
+          <button id="game-home-button" class="wide-quiet-button" type="button">
+            退出到主菜单
+          </button>
+        </aside>
+      </section>
+    </main>
+
+    <dialog id="promotion-dialog" class="app-dialog promotion-dialog">
+      <div class="dialog-body">
+        <p class="eyebrow">PROMOTION</p>
+        <h3>选择升变棋子</h3>
+        <div id="promotion-options" class="promotion-options"></div>
+      </div>
+    </dialog>
+
+    <dialog id="confirm-dialog" class="app-dialog">
+      <form method="dialog" class="dialog-body">
+        <p class="eyebrow">CONFIRM</p>
+        <h3 id="confirm-title">确认操作</h3>
+        <p id="confirm-message" class="dialog-copy"></p>
+        <div class="dialog-actions">
+          <button
+            id="confirm-cancel"
+            class="secondary-button"
+            type="button"
+            value="cancel"
+          >
+            取消
+          </button>
+          <button
+            id="confirm-ok"
+            class="danger-button"
+            type="button"
+            value="confirm"
+          >
+            确认
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="info-dialog" class="app-dialog">
+      <form method="dialog" class="dialog-body">
+        <p class="eyebrow">COMING SOON</p>
+        <h3 id="info-title">联网对战</h3>
+        <p id="info-message" class="dialog-copy">
+          网络房间、匹配与同步服务将在下一阶段加入。
+        </p>
+        <div class="dialog-actions single">
+          <button class="primary-button" value="close">知道了</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status"></div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

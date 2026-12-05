@@ -1,0 +1,303 @@
+const { app, BrowserWindow, ipcMain, Menu } = require("electron");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+const isWindows = process.platform === "win32";
+const engineName = isWindows ? "chess.exe" : "chess";
+const screenshotArgument = process.argv.find((argument) =>
+  argument.startsWith("--screenshot="),
+);
+const screenshotPath = screenshotArgument
+  ? screenshotArgument.slice("--screenshot=".length)
+  : null;
+const screenshotHome = process.argv.includes("--screenshot-home");
+const uiTestMode = process.argv.includes("--ui-test");
+
+let mainWindow = null;
+let engine = null;
+let outputBuffer = "";
+let pendingState = null;
+
+function enginePath() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, engineName);
+  }
+  return path.join(app.getAppPath(), "build", engineName);
+}
+
+function rejectPendingState(error) {
+  if (pendingState) {
+    clearTimeout(pendingState.timer);
+    pendingState.reject(error);
+    pendingState = null;
+  }
+}
+
+function startEngine() {
+  const executable = enginePath();
+  engine = spawn(executable, ["--uci"], {
+    cwd: path.dirname(executable),
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+
+  engine.stdout.setEncoding("utf8");
+  engine.stdout.on("data", (chunk) => {
+    outputBuffer += chunk;
+    let newline = outputBuffer.indexOf("\n");
+    while (newline >= 0) {
+      const line = outputBuffer.slice(0, newline).replace(/\r$/, "");
+      outputBuffer = outputBuffer.slice(newline + 1);
+      if (line.startsWith("appstate ") && pendingState) {
+        const request = pendingState;
+        pendingState = null;
+        clearTimeout(request.timer);
+        try {
+          request.resolve(JSON.parse(line.slice("appstate ".length)));
+        } catch (error) {
+          request.reject(new Error(`引擎状态格式错误：${error.message}`));
+        }
+      }
+      newline = outputBuffer.indexOf("\n");
+    }
+  });
+
+  engine.stderr.setEncoding("utf8");
+  engine.stderr.on("data", (chunk) => {
+    console.error(`[chess-engine] ${chunk.trim()}`);
+  });
+  engine.on("error", (error) => {
+    rejectPendingState(new Error(`无法启动棋规引擎：${error.message}`));
+  });
+  engine.on("exit", (code) => {
+    rejectPendingState(new Error(`棋规引擎已退出，代码 ${code}`));
+  });
+}
+
+function requestState(moves) {
+  if (!engine || engine.killed) {
+    startEngine();
+  }
+  if (pendingState) {
+    rejectPendingState(new Error("新的局面请求替代了未完成请求。"));
+  }
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (pendingState && pendingState.timer === timer) {
+        pendingState = null;
+      }
+      reject(new Error("棋规引擎响应超时。"));
+    }, 5000);
+    pendingState = { resolve, reject, timer };
+
+    const moveText = moves.length > 0 ? ` moves ${moves.join(" ")}` : "";
+    engine.stdin.write(`position startpos${moveText}\nappstate\n`);
+  });
+}
+
+function validateMoves(moves) {
+  if (!Array.isArray(moves) || moves.length > 4096) {
+    throw new Error("走法列表无效。");
+  }
+  const movePattern = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+  for (const move of moves) {
+    if (typeof move !== "string" || !movePattern.test(move)) {
+      throw new Error("走法格式无效。");
+    }
+  }
+}
+
+ipcMain.handle("chess:state", async (_event, moves) => {
+  validateMoves(moves);
+  return requestState(moves);
+});
+
+ipcMain.handle("app:close", async () => {
+  app.quit();
+});
+
+async function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1240,
+    height: 900,
+    minWidth: 980,
+    minHeight: 760,
+    show: !screenshotPath && !uiTestMode,
+    backgroundColor: "#11100e",
+    title: "弈境 · 国际象棋",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+
+  await mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
+
+  if (uiTestMode) {
+    try {
+      const result = await mainWindow.webContents.executeJavaScript(
+        `(async () => {
+          const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          const click = (selector) => document.querySelector(selector)?.click();
+          const text = (selector) => document.querySelector(selector)?.textContent?.trim() || "";
+          const checks = [];
+          let runtimeError = "";
+          window.addEventListener("error", (event) => {
+            runtimeError = event.message;
+          });
+          window.addEventListener("unhandledrejection", (event) => {
+            runtimeError = String(event.reason);
+          });
+          click("#local-card");
+          await wait(700);
+          checks.push({
+            name: "本地对局进入",
+            pass: !document.querySelector("#game-view").classList.contains("hidden"),
+          });
+          checks.push({
+            name: "初始白方回合",
+            pass: text("#turn-title") === "白方落子",
+          });
+          click('[data-square="e2"]');
+          await wait(100);
+          checks.push({
+            name: "选子后显示合法落点",
+            pass: document.querySelectorAll(".square.target").length >= 2,
+          });
+          click('[data-square="e4"]');
+          await wait(700);
+          checks.push({
+            name: "落子后切换到黑方",
+            pass: text("#turn-title") === "黑方落子",
+          });
+          checks.push({
+            name: "棋谱记录一着",
+            pass: text("#move-count") === "1 步",
+          });
+          checks.push({
+            name: "上一步高亮",
+            pass: document.querySelectorAll(".square.last").length === 2,
+          });
+          click("#resign-button");
+          await wait(100);
+          const resignDialogOpen = document.querySelector("#confirm-dialog").open;
+          click("#confirm-ok");
+          await wait(300);
+          checks.push({
+            name: "投降结束对局",
+            pass: text("#status-text").includes("白方获胜") && text("#status-text").includes("投降"),
+            actual: text("#status-text"),
+            resignDialogOpen,
+            confirmDialogOpenAfterClick: document.querySelector("#confirm-dialog").open,
+            confirmReturnValue: document.querySelector("#confirm-dialog").returnValue,
+          });
+          click("#restart-button");
+          await wait(100);
+          click("#confirm-ok");
+          await wait(700);
+          checks.push({
+            name: "重新开始清空棋局",
+            pass: text("#move-count") === "0 步" && text("#turn-title") === "白方落子",
+          });
+          click("#home-button");
+          await wait(200);
+          click("#online-card");
+          await wait(100);
+          checks.push({
+            name: "联网入口显示占位说明",
+            pass: document.querySelector("#info-dialog").open &&
+              text("#info-message").includes("下一阶段"),
+          });
+          return {
+            passed: checks.every((check) => check.pass),
+            checks,
+            runtimeError,
+          };
+        })()`,
+        true,
+      );
+      const reportPath = path.resolve("artifacts/ui-test.json");
+      await fs.mkdir(path.dirname(reportPath), { recursive: true });
+      await fs.writeFile(reportPath, `${JSON.stringify(result, null, 2)}\n`);
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.passed) {
+        process.exitCode = 1;
+      }
+    } catch (error) {
+      console.error(error);
+      process.exitCode = 1;
+    } finally {
+      app.quit();
+    }
+  } else if (screenshotPath) {
+    try {
+      await mainWindow.webContents.executeJavaScript(
+        "document.querySelectorAll('.view').forEach((view) => { view.style.animation = 'none'; view.style.opacity = '1'; view.style.transform = 'none'; });",
+        true,
+      );
+      if (!screenshotHome) {
+        await mainWindow.webContents.executeJavaScript(
+          "document.querySelector('#local-card').click()",
+          true,
+        );
+        await mainWindow.webContents.executeJavaScript(
+          `new Promise((resolve) => {
+            const started = Date.now();
+            const timer = setInterval(() => {
+              const pieces = Array.from(document.querySelectorAll('.piece'));
+              const loaded = pieces.length === 32 && pieces.every((piece) => piece.complete && piece.naturalWidth > 0);
+              if (loaded || Date.now() - started > 5000) {
+                clearInterval(timer);
+                resolve();
+              }
+            }, 100);
+          })`,
+          true,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      if (!screenshotHome) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+      const image = await mainWindow.webContents.capturePage();
+      const absolutePath = path.resolve(screenshotPath);
+      await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+      await fs.writeFile(absolutePath, image.toPNG());
+      console.log(`screenshot: ${absolutePath}`);
+    } catch (error) {
+      console.error(error);
+      process.exitCode = 1;
+    } finally {
+      app.quit();
+    }
+  }
+}
+
+app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null);
+  startEngine();
+  await createWindow();
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on("window-all-closed", () => {
+  app.quit();
+});
+
+app.on("before-quit", () => {
+  rejectPendingState(new Error("应用正在退出。"));
+  if (engine && !engine.killed) {
+    engine.kill();
+  }
+});

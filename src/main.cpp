@@ -1273,6 +1273,43 @@ private:
             });
     }
 
+    void handleAppState() {
+        const std::vector<Move> legalMoves = board_.generateLegalMoves();
+        std::string status = "ongoing";
+        if (legalMoves.empty()) {
+            status = board_.isKingInCheck(board_.sideToMove())
+                         ? "checkmate"
+                         : "stalemate";
+        } else if (board_.halfmoveClock() >= 150) {
+            status = "draw_75";
+        } else if (board_.halfmoveClock() >= 100) {
+            status = "draw_50";
+        } else if (board_.repetitionCount() >= 3) {
+            status = "draw_repetition";
+        } else if (board_.isInsufficientMaterial()) {
+            status = "draw_material";
+        } else if (board_.isKingInCheck(board_.sideToMove())) {
+            status = "check";
+        }
+
+        std::ostringstream output;
+        output << "appstate {\"fen\":\"" << board_.fen()
+               << "\",\"turn\":\""
+               << (board_.sideToMove() == Color::White ? "white" : "black")
+               << "\",\"status\":\"" << status
+               << "\",\"check\":"
+               << (board_.isKingInCheck(board_.sideToMove()) ? "true" : "false")
+               << ",\"legal\":[";
+        for (std::size_t index = 0; index < legalMoves.size(); ++index) {
+            if (index != 0U) {
+                output << ',';
+            }
+            output << '"' << board_.moveToUci(legalMoves[index]) << '"';
+        }
+        output << "]}";
+        writeLine(output.str());
+    }
+
     void handle(const std::string& line) {
         const auto [command, argument] = splitCommand(line);
         if (command == "uci") {
@@ -1291,6 +1328,9 @@ private:
             handleGo(argument);
         } else if (command == "stop") {
             stopSearch();
+        } else if (command == "appstate") {
+            stopSearch();
+            handleAppState();
         } else if (command == "setoption") {
             // 当前实现按规格固定 64 MiB 置换表。
         } else if (command == "quit") {

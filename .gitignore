@@ -1,6 +1,9 @@
 /build/
 /build-*/
 /out/
+/node_modules/
+/dist/
+/artifacts/
 game.txt
 *.obj
 *.pdb

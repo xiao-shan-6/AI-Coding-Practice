@@ -1,0 +1,20 @@
+{
+  "name": "yijing-chess",
+  "version": "1.1.0",
+  "description": "AI 国际象棋桌面应用",
+  "main": "desktop/main.js",
+  "author": "xiao-shan-6",
+  "license": "CC0-1.0",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "package:win": "electron-packager . YiJing-Chess --platform=win32 --arch=x64 --out=dist --overwrite --asar --icon=assets/app-icon.ico --extra-resource=build/chess.exe",
+    "screenshot": "electron . --screenshot=artifacts/app-preview.png",
+    "screenshot:home": "electron . --screenshot=artifacts/home-preview.png --screenshot-home",
+    "test:ui": "electron . --ui-test"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.4.2",
+    "electron": "^39.2.7"
+  }
+}
